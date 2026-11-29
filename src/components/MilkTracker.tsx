@@ -31,6 +31,9 @@ import type {
   PoopLogRow,
   DirectFeedLog,
   DirectFeedLogRow,
+  FoodLog,
+  FoodLogRow,
+  FoodReaction,
 } from "../types/database";
 import {
   rowToFeeding,
@@ -40,6 +43,7 @@ import {
   rowToPoopLog,
   poopDisplayText,
   rowToDirectFeedLog,
+  rowToFoodLog,
 } from "../types/database";
 import { usePushNotifications } from "../hooks/usePushNotifications";
 import { showLocalNotification } from "../lib/push";
@@ -235,13 +239,21 @@ type ActivityItem =
   | { kind: "feeding"; feeding: Feeding }
   | { kind: "appeton"; timestamp: number }
   | { kind: "poop"; poop: PoopLog }
-  | { kind: "direct_feed"; feed: DirectFeedLog };
+  | { kind: "direct_feed"; feed: DirectFeedLog }
+  | { kind: "food"; food: FoodLog };
 
 function activityTimestamp(item: ActivityItem): number {
   if (item.kind === "feeding") return item.feeding.timestamp;
   if (item.kind === "poop") return item.poop.timestamp;
   if (item.kind === "direct_feed") return item.feed.timestamp;
+  if (item.kind === "food") return item.food.timestamp;
   return item.timestamp;
+}
+
+function foodReactionText(reaction: FoodReaction): string {
+  if (reaction === "like") return "😊 Liked it";
+  if (reaction === "dislike") return "😕 Disliked it";
+  return "😐 No emotion";
 }
 
 function buildActivityList(
@@ -249,6 +261,7 @@ function buildActivityList(
   appetonTs: number | null,
   poops: PoopLog[],
   directFeeds: DirectFeedLog[],
+  foodLogs: FoodLog[],
 ): ActivityItem[] {
   const items: ActivityItem[] = feedings.map((feeding) => ({
     kind: "feeding",
@@ -262,6 +275,9 @@ function buildActivityList(
   }
   for (const feed of directFeeds) {
     items.push({ kind: "direct_feed", feed });
+  }
+  for (const food of foodLogs) {
+    items.push({ kind: "food", food });
   }
   return items.sort((a, b) => activityTimestamp(a) - activityTimestamp(b));
 }
@@ -324,6 +340,12 @@ export default function MilkTracker({
     readStoredDirectFeeds(family.familyId),
   );
   const [directFeedSaving, setDirectFeedSaving] = useState(false);
+  const [foodLogs, setFoodLogs] = useState<FoodLog[]>([]);
+  const [eatOpen, setEatOpen] = useState(false);
+  const [foodName, setFoodName] = useState("");
+  const [spoonCount, setSpoonCount] = useState(3);
+  const [foodReaction, setFoodReaction] = useState<FoodReaction>("neutral");
+  const [foodSaving, setFoodSaving] = useState(false);
   const { notiStatus, notiError, iosHint, enableNotifications } = usePushNotifications(
     session.user.id,
   );
@@ -674,12 +696,30 @@ export default function MilkTracker({
     setDirectFeeds(mergeDirectFeeds(family.familyId, stored, fromDb));
   }, [family.familyId]);
 
+  const fetchFoodLogs = useCallback(async () => {
+    const { data, error: fetchError } = await supabase
+      .from("food_logs")
+      .select("*")
+      .eq("family_id", family.familyId)
+      .order("logged_at", { ascending: true });
+
+    if (fetchError) {
+      if (!isMissingTableError(fetchError.message)) {
+        setError(fetchError.message);
+      }
+      return;
+    }
+
+    setFoodLogs((data as FoodLogRow[] | null)?.map(rowToFoodLog) ?? []);
+  }, [family.familyId]);
+
   useEffect(() => {
     fetchFeedings();
     fetchGrowth();
     fetchAppeton();
     fetchPoopLogs();
     fetchDirectFeeds();
+    fetchFoodLogs();
     fetchAppointments();
 
     const feedingsChannel = supabase
@@ -749,6 +789,20 @@ export default function MilkTracker({
       )
       .subscribe();
 
+    const foodChannel = supabase
+      .channel("food-logs-changes")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "food_logs",
+          filter: `family_id=eq.${family.familyId}`,
+        },
+        () => fetchFoodLogs(),
+      )
+      .subscribe();
+
     const appointmentsChannel = supabase
       .channel("baby-appointments-changes")
       .on(
@@ -764,6 +818,7 @@ export default function MilkTracker({
       supabase.removeChannel(appetonChannel);
       supabase.removeChannel(poopChannel);
       supabase.removeChannel(directFeedChannel);
+      supabase.removeChannel(foodChannel);
       supabase.removeChannel(appointmentsChannel);
     };
   }, [
@@ -772,6 +827,7 @@ export default function MilkTracker({
     fetchAppeton,
     fetchPoopLogs,
     fetchDirectFeeds,
+    fetchFoodLogs,
     fetchAppointments,
     family.familyId,
   ]);
@@ -817,10 +873,14 @@ export default function MilkTracker({
   const todayPoopsCount = poopLogs.filter(
     (p) => new Date(p.timestamp).toDateString() === todayStr(),
   ).length;
+  const todayFoodCount = foodLogs.filter(
+    (food) => new Date(food.timestamp).toDateString() === todayStr(),
+  ).length;
   const todayActivityCount =
     todayFeedings.length +
     todayPoopsCount +
     todayDirectFeeds.length +
+    todayFoodCount +
     (appetonLogs[todayStr()] != null ? 1 : 0);
 
   const startOfToday = new Date(now);
@@ -848,6 +908,7 @@ export default function MilkTracker({
       ...feedings.map((f) => new Date(f.timestamp).toDateString()),
       ...poopLogs.map((p) => new Date(p.timestamp).toDateString()),
       ...directFeeds.map((f) => new Date(f.timestamp).toDateString()),
+      ...foodLogs.map((food) => new Date(food.timestamp).toDateString()),
       ...Object.keys(appetonLogs),
     ]),
   ].sort((a, b) => new Date(b).getTime() - new Date(a).getTime());
@@ -868,6 +929,9 @@ export default function MilkTracker({
   const selectedDirectFeeds = directFeeds.filter(
     (f) => new Date(f.timestamp).toDateString() === selectedDateKey,
   );
+  const selectedFoodLogs = foodLogs.filter(
+    (food) => new Date(food.timestamp).toDateString() === selectedDateKey,
+  );
   const selectedTotal = selectedFeedings.reduce((s, f) => s + f.oz, 0);
   const selectedMilk = dayMilkTotals(selectedFeedings);
   const selectedAppetonTs = appetonLogs[selectedDateKey] ?? null;
@@ -876,6 +940,7 @@ export default function MilkTracker({
     selectedAppetonTs,
     selectedPoops,
     selectedDirectFeeds,
+    selectedFoodLogs,
   );
   const hasSelectedActivity = selectedActivity.length > 0;
 
@@ -1057,6 +1122,73 @@ export default function MilkTracker({
     },
     [directFeeds, family.familyId],
   );
+
+  const logFood = useCallback(async () => {
+    const trimmedName = foodName.trim();
+    if (!trimmedName || spoonCount < 1 || spoonCount > 10) return;
+
+    setFoodSaving(true);
+    setError("");
+
+    const { data, error: insertError } = await supabase
+      .from("food_logs")
+      .insert({
+        family_id: family.familyId,
+        logged_at: new Date().toISOString(),
+        food_name: trimmedName,
+        spoon_count: spoonCount,
+        reaction: foodReaction,
+        logged_by: session.user.id,
+      })
+      .select()
+      .single();
+
+    setFoodSaving(false);
+
+    if (insertError) {
+      setError(insertError.message);
+      return;
+    }
+
+    setFoodLogs((previous) =>
+      [...previous, rowToFoodLog(data as FoodLogRow)].sort(
+        (a, b) => a.timestamp - b.timestamp,
+      ),
+    );
+    setFoodName("");
+    setSpoonCount(3);
+    setFoodReaction("neutral");
+    setEatOpen(false);
+    setActiveTab("today");
+    setSelectedDateKey(todayStr());
+    void notifyFamilyOfActivity({
+      type: "food",
+      familyId: family.familyId,
+      foodName: trimmedName,
+      spoonCount,
+      reaction: foodReaction,
+    });
+  }, [
+    family.familyId,
+    foodName,
+    foodReaction,
+    session.user.id,
+    spoonCount,
+  ]);
+
+  const removeFood = useCallback(async (id: string) => {
+    const { error: deleteError } = await supabase
+      .from("food_logs")
+      .delete()
+      .eq("id", id);
+
+    if (deleteError) {
+      setError(deleteError.message);
+      return;
+    }
+
+    setFoodLogs((previous) => previous.filter((food) => food.id !== id));
+  }, []);
 
   const forgotTs = todayTimeInputToTimestamp(forgotTime);
   const forgotValid = forgotTs <= Date.now();
@@ -1671,7 +1803,116 @@ export default function MilkTracker({
                   ? "✓ Appeton"
                   : "💊 Appeton"}
             </button>
+
+            <button
+              type="button"
+              className="eat-btn"
+              onClick={() => setEatOpen(true)}
+            >
+              🍽️ Eat
+            </button>
           </div>
+
+          {eatOpen && (
+            <div
+              className="modal-backdrop"
+              role="presentation"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget) setEatOpen(false);
+              }}
+            >
+              <form
+                className="eat-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="eat-modal-title"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void logFood();
+                }}
+              >
+                <div className="eat-modal-header">
+                  <div>
+                    <p className="eat-modal-kicker">Solid food</p>
+                    <h2 id="eat-modal-title">What did Idris eat?</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="modal-close-btn"
+                    onClick={() => setEatOpen(false)}
+                    aria-label="Close food log"
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <label className="eat-field">
+                  Food
+                  <input
+                    type="text"
+                    value={foodName}
+                    onChange={(event) => setFoodName(event.target.value)}
+                    placeholder="e.g. banana porridge"
+                    maxLength={80}
+                    autoFocus
+                    required
+                  />
+                </label>
+
+                <label className="eat-field">
+                  <span className="spoon-label">
+                    How much?
+                    <strong>
+                      {spoonCount} {spoonCount === 1 ? "spoon" : "spoons"}
+                    </strong>
+                  </span>
+                  <input
+                    className="spoon-range"
+                    type="range"
+                    min="1"
+                    max="10"
+                    step="1"
+                    value={spoonCount}
+                    onChange={(event) => setSpoonCount(Number(event.target.value))}
+                  />
+                  <span className="range-labels">
+                    <span>1</span>
+                    <span>10 spoons</span>
+                  </span>
+                </label>
+
+                <fieldset className="reaction-field">
+                  <legend>Idris's reaction</legend>
+                  <div className="reaction-options">
+                    {(
+                      [
+                        ["like", "😊 Liked it"],
+                        ["dislike", "😕 Disliked"],
+                        ["neutral", "😐 No emotion"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={foodReaction === value ? "active" : ""}
+                        onClick={() => setFoodReaction(value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <button
+                  type="submit"
+                  className="eat-save-btn"
+                  disabled={foodSaving || !foodName.trim()}
+                >
+                  {foodSaving ? "Saving…" : "Save meal"}
+                </button>
+              </form>
+            </div>
+          )}
 
           <div className="card log-card">
             <h2 className="card-title">How much Idris drink?</h2>
@@ -1901,6 +2142,7 @@ export default function MilkTracker({
                               selectedAppetonTs ??
                               selectedPoops[0]?.timestamp ??
                               selectedDirectFeeds[0]?.timestamp ??
+                              selectedFoodLogs[0]?.timestamp ??
                               Date.now(),
                           )}
                         </span>
@@ -1912,6 +2154,8 @@ export default function MilkTracker({
                               `${selectedPoops.length} poop${selectedPoops.length !== 1 ? "s" : ""}`,
                             selectedDirectFeeds.length > 0 &&
                               `${selectedDirectFeeds.length} direct feed${selectedDirectFeeds.length !== 1 ? "s" : ""}`,
+                            selectedFoodLogs.length > 0 &&
+                              `${selectedFoodLogs.length} meal${selectedFoodLogs.length !== 1 ? "s" : ""}`,
                           ]
                             .filter(Boolean)
                             .join(" · ")}
@@ -2020,6 +2264,38 @@ export default function MilkTracker({
                                     ×
                                   </button>
                                 )}
+                              </div>
+                            </li>
+                          );
+                        }
+
+                        if (item.kind === "food") {
+                          const food = item.food;
+                          return (
+                            <li key={food.id} className="feeding-item">
+                              {gapEl}
+                              <div className="activity-log-row activity-food-row">
+                                <span className="activity-log-icon">🍽️</span>
+                                <div className="activity-log-meta">
+                                  <span className="activity-log-text">
+                                    {food.foodName} · {food.spoonCount}{" "}
+                                    {food.spoonCount === 1 ? "spoon" : "spoons"}
+                                  </span>
+                                  <span className="feed-note">
+                                    {foodReactionText(food.reaction)}
+                                  </span>
+                                  <span className="feed-time">
+                                    {formatTime(food.timestamp)}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="remove-btn"
+                                  onClick={() => removeFood(food.id)}
+                                  aria-label="Remove food log"
+                                >
+                                  ×
+                                </button>
                               </div>
                             </li>
                           );

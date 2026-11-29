@@ -216,13 +216,16 @@ async function notifyFamily(
   return { sent, errors }
 }
 
-type ActivityType = 'milk' | 'poop' | 'appeton' | 'direct_feed'
+type ActivityType = 'milk' | 'poop' | 'appeton' | 'direct_feed' | 'food'
 
 interface ActivityPayload {
   type: ActivityType
   familyId: string
   oz?: number
   milkType?: string
+  foodName?: string
+  spoonCount?: number
+  reaction?: 'like' | 'dislike' | 'neutral'
 }
 
 const CORS_HEADERS = {
@@ -273,6 +276,24 @@ function activityMessage(activity: ActivityPayload) {
         body: 'A direct feed was logged for Idris.',
         tag: 'anaqi-activity-direct-feed',
       }
+    case 'food': {
+      const foodName = activity.foodName?.trim() || 'Food'
+      const spoons =
+        typeof activity.spoonCount === 'number' && activity.spoonCount > 0
+          ? ` · ${activity.spoonCount} spoon${activity.spoonCount === 1 ? '' : 's'}`
+          : ''
+      const reaction =
+        activity.reaction === 'like'
+          ? ' · Idris liked it 😊'
+          : activity.reaction === 'dislike'
+            ? ' · Idris disliked it 😕'
+            : ' · No reaction 😐'
+      return {
+        title: '🍽️ Meal logged',
+        body: `${foodName}${spoons}${reaction}`,
+        tag: 'anaqi-activity-food',
+      }
+    }
   }
 }
 
@@ -300,6 +321,7 @@ Deno.serve(async (req: Request) => {
       'poop',
       'appeton',
       'direct_feed',
+      'food',
     ]
     if (!activity.familyId || !allowedTypes.includes(activity.type)) {
       return jsonResponse({ ok: false, error: 'Invalid activity payload' }, 400)

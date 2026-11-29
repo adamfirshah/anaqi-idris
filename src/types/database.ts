@@ -165,6 +165,37 @@ export function rowToDirectFeedLog(row: DirectFeedLogRow): DirectFeedLog {
   }
 }
 
+export type FoodReaction = 'like' | 'dislike' | 'neutral'
+
+export interface FoodLogRow {
+  id: string
+  family_id: string
+  logged_at: string
+  food_name: string
+  spoon_count: number
+  reaction: FoodReaction
+  logged_by: string | null
+  created_at: string
+}
+
+export interface FoodLog {
+  id: string
+  timestamp: number
+  foodName: string
+  spoonCount: number
+  reaction: FoodReaction
+}
+
+export function rowToFoodLog(row: FoodLogRow): FoodLog {
+  return {
+    id: row.id,
+    timestamp: new Date(row.logged_at).getTime(),
+    foodName: row.food_name,
+    spoonCount: Number(row.spoon_count),
+    reaction: row.reaction,
+  }
+}
+
 export interface BabyAppointmentRow {
   id: string
   family_id: string

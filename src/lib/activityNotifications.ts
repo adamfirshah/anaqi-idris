@@ -11,6 +11,13 @@ type ActivityNotification =
       type: 'poop' | 'appeton' | 'direct_feed'
       familyId: string
     }
+  | {
+      type: 'food'
+      familyId: string
+      foodName: string
+      spoonCount: number
+      reaction: 'like' | 'dislike' | 'neutral'
+    }
 
 export async function notifyFamilyOfActivity(
   activity: ActivityNotification,
