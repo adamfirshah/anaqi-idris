@@ -167,6 +167,14 @@ export function rowToDirectFeedLog(row: DirectFeedLogRow): DirectFeedLog {
 
 export type FoodReaction = 'like' | 'dislike' | 'neutral'
 export type FoodAmount = 'finish' | 'half' | 'not_finish'
+export type FoodStatus = 'first_try' | 'tried_before' | 'favourite'
+export type AllergyReaction =
+  | 'none'
+  | 'rash'
+  | 'vomiting'
+  | 'diarrhoea'
+  | 'swelling'
+  | 'other'
 
 export interface FoodLogRow {
   id: string
@@ -176,6 +184,9 @@ export interface FoodLogRow {
   spoon_count: number | null
   amount_eaten: FoodAmount
   reaction: FoodReaction
+  food_status: FoodStatus
+  allergens: string[]
+  allergy_reaction: AllergyReaction
   logged_by: string | null
   created_at: string
 }
@@ -186,6 +197,9 @@ export interface FoodLog {
   foodName: string
   amountEaten: FoodAmount
   reaction: FoodReaction
+  foodStatus: FoodStatus
+  allergens: string[]
+  allergyReaction: AllergyReaction
 }
 
 export function rowToFoodLog(row: FoodLogRow): FoodLog {
@@ -195,6 +209,9 @@ export function rowToFoodLog(row: FoodLogRow): FoodLog {
     foodName: row.food_name,
     amountEaten: row.amount_eaten,
     reaction: row.reaction,
+    foodStatus: row.food_status,
+    allergens: row.allergens ?? [],
+    allergyReaction: row.allergy_reaction,
   }
 }
 

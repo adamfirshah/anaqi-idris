@@ -226,6 +226,9 @@ interface ActivityPayload {
   foodName?: string
   amountEaten?: 'finish' | 'half' | 'not_finish'
   reaction?: 'like' | 'dislike' | 'neutral'
+  foodStatus?: 'first_try' | 'tried_before' | 'favourite'
+  allergens?: string[]
+  allergyReaction?: 'none' | 'rash' | 'vomiting' | 'diarrhoea' | 'swelling' | 'other'
 }
 
 const CORS_HEADERS = {
@@ -290,9 +293,23 @@ function activityMessage(activity: ActivityPayload) {
           : activity.reaction === 'dislike'
             ? ' · Idris disliked it 😕'
             : ' · No reaction 😐'
+      const status =
+        activity.foodStatus === 'first_try'
+          ? ' · First try'
+          : activity.foodStatus === 'favourite'
+            ? ' · Favourite ⭐'
+            : ''
+      const allergy =
+        Array.isArray(activity.allergens) && activity.allergens.length > 0
+          ? ` · Allergens: ${activity.allergens.join(', ')}${
+              activity.allergyReaction && activity.allergyReaction !== 'none'
+                ? ` (${activity.allergyReaction})`
+                : ''
+            }`
+          : ''
       return {
         title: '🍽️ Meal logged',
-        body: `${foodName}${amount}${reaction}`,
+        body: `${foodName}${amount}${reaction}${status}${allergy}`,
         tag: 'anaqi-activity-food',
       }
     }

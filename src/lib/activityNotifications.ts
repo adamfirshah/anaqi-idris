@@ -17,6 +17,15 @@ type ActivityNotification =
       foodName: string
       amountEaten: 'finish' | 'half' | 'not_finish'
       reaction: 'like' | 'dislike' | 'neutral'
+      foodStatus: 'first_try' | 'tried_before' | 'favourite'
+      allergens: string[]
+      allergyReaction:
+        | 'none'
+        | 'rash'
+        | 'vomiting'
+        | 'diarrhoea'
+        | 'swelling'
+        | 'other'
     }
 
 export async function notifyFamilyOfActivity(

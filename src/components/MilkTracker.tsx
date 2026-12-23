@@ -33,8 +33,10 @@ import type {
   DirectFeedLogRow,
   FoodLog,
   FoodLogRow,
+  AllergyReaction,
   FoodAmount,
   FoodReaction,
+  FoodStatus,
 } from "../types/database";
 import {
   rowToFeeding,
@@ -60,6 +62,17 @@ const QUICK_OZ = ["2.0", "2.5", "3.0", "3.5", "4.0"] as const;
 const MILK_TYPES = ["FM", "EBM"] as const;
 const FORGOT_AGO_MIN = [15, 30, 45, 60] as const;
 const APPOINTMENT_LOCATIONS = ["Dr. Kent Avisena", "KK Cyberjaya"] as const;
+const COMMON_ALLERGENS = [
+  "Egg",
+  "Dairy",
+  "Peanut",
+  "Tree nut",
+  "Wheat",
+  "Soy",
+  "Fish",
+  "Shellfish",
+  "Other",
+] as const;
 
 type Status = "none" | "ok" | "prepare" | "overdue";
 
@@ -261,6 +274,21 @@ function foodAmountText(amount: FoodAmount): string {
   return "Ate half";
 }
 
+function foodStatusText(status: FoodStatus): string {
+  if (status === "first_try") return "First try";
+  if (status === "favourite") return "Favourite";
+  return "Tried before";
+}
+
+function allergyReactionText(reaction: AllergyReaction): string {
+  if (reaction === "none") return "No allergy reaction";
+  if (reaction === "rash") return "Rash";
+  if (reaction === "vomiting") return "Vomiting";
+  if (reaction === "diarrhoea") return "Diarrhoea";
+  if (reaction === "swelling") return "Swelling";
+  return "Other reaction";
+}
+
 function buildActivityList(
   feedings: Feeding[],
   appetonTs: number | null,
@@ -305,7 +333,7 @@ export default function MilkTracker({
   const [justLogged, setJustLogged] = useState(false);
   const [activeTab, setActiveTab] = useState<"today" | "history">("today");
   const [selectedDateKey, setSelectedDateKey] = useState(todayStr());
-  const [person, setPerson] = useState<"anaqi" | "mummy">("anaqi");
+  const [person, setPerson] = useState<"anaqi" | "food" | "mummy">("anaqi");
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotTime, setForgotTime] = useState(() =>
     toTimeInputValue(Date.now() - 30 * 60 * 1000),
@@ -342,10 +370,13 @@ export default function MilkTracker({
   );
   const [directFeedSaving, setDirectFeedSaving] = useState(false);
   const [foodLogs, setFoodLogs] = useState<FoodLog[]>([]);
-  const [eatOpen, setEatOpen] = useState(false);
   const [foodName, setFoodName] = useState("");
   const [foodAmount, setFoodAmount] = useState<FoodAmount>("half");
   const [foodReaction, setFoodReaction] = useState<FoodReaction>("neutral");
+  const [foodStatus, setFoodStatus] = useState<FoodStatus>("first_try");
+  const [selectedAllergens, setSelectedAllergens] = useState<string[]>([]);
+  const [allergyReaction, setAllergyReaction] =
+    useState<AllergyReaction>("none");
   const [foodHistoryTab, setFoodHistoryTab] = useState<FoodReaction>("like");
   const [foodSaving, setFoodSaving] = useState(false);
   const { notiStatus, notiError, iosHint, enableNotifications } = usePushNotifications(
@@ -1131,6 +1162,10 @@ export default function MilkTracker({
         food_name: trimmedName,
         amount_eaten: foodAmount,
         reaction: foodReaction,
+        food_status: foodStatus,
+        allergens: selectedAllergens,
+        allergy_reaction:
+          selectedAllergens.length > 0 ? allergyReaction : "none",
         logged_by: session.user.id,
       })
       .select()
@@ -1151,7 +1186,9 @@ export default function MilkTracker({
     setFoodName("");
     setFoodAmount("half");
     setFoodReaction("neutral");
-    setEatOpen(false);
+    setFoodStatus("first_try");
+    setSelectedAllergens([]);
+    setAllergyReaction("none");
     setActiveTab("today");
     setSelectedDateKey(todayStr());
     void notifyFamilyOfActivity({
@@ -1160,12 +1197,19 @@ export default function MilkTracker({
       foodName: trimmedName,
       amountEaten: foodAmount,
       reaction: foodReaction,
+      foodStatus,
+      allergens: selectedAllergens,
+      allergyReaction:
+        selectedAllergens.length > 0 ? allergyReaction : "none",
     });
   }, [
     family.familyId,
+    allergyReaction,
     foodAmount,
     foodName,
     foodReaction,
+    foodStatus,
+    selectedAllergens,
     session.user.id,
   ]);
 
@@ -1188,6 +1232,46 @@ export default function MilkTracker({
   const visibleFoodHistory = foodLogs
     .filter((food) => food.reaction === foodHistoryTab)
     .sort((a, b) => b.timestamp - a.timestamp);
+  const foodPreferenceMap = new Map<
+    string,
+    { name: string; liked: number; disliked: number; favourites: number }
+  >();
+  for (const food of foodLogs) {
+    const key = food.foodName.trim().toLocaleLowerCase();
+    const summary = foodPreferenceMap.get(key) ?? {
+      name: food.foodName,
+      liked: 0,
+      disliked: 0,
+      favourites: 0,
+    };
+    if (food.reaction === "like") summary.liked += 1;
+    if (food.reaction === "dislike") summary.disliked += 1;
+    if (food.foodStatus === "favourite") summary.favourites += 1;
+    foodPreferenceMap.set(key, summary);
+  }
+  const foodPreferences = [...foodPreferenceMap.values()];
+  const favouriteFoods = [...foodPreferences]
+    .filter((food) => food.liked > 0 || food.favourites > 0)
+    .sort(
+      (a, b) =>
+        b.favourites * 2 +
+        b.liked -
+        (a.favourites * 2 + a.liked),
+    )
+    .slice(0, 3);
+  const dislikedFoods = [...foodPreferences]
+    .filter((food) => food.disliked > 0)
+    .sort((a, b) => b.disliked - a.disliked)
+    .slice(0, 3);
+  const todayFoodLogs = foodLogs.filter(
+    (food) => new Date(food.timestamp).toDateString() === todayStr(),
+  );
+  const favouriteFoodCount = foodPreferences.filter(
+    (food) => food.favourites > 0,
+  ).length;
+  const triedAllergenCount = new Set(
+    foodLogs.flatMap((food) => food.allergens),
+  ).size;
 
   if (loading) {
     return (
@@ -1198,7 +1282,11 @@ export default function MilkTracker({
   }
 
   return (
-    <div className={`app ${person === "mummy" ? "app-mummy" : ""}`}>
+    <div
+      className={`app ${person === "mummy" ? "app-mummy" : ""} ${
+        person === "food" ? "app-food" : ""
+      }`}
+    >
       <div className="header-top">
         <header className="header" style={{ marginBottom: 0 }}>
           <img
@@ -1209,7 +1297,11 @@ export default function MilkTracker({
           />
           <div>
             <h1 className="header-title">
-              {person === "anaqi" ? "Anaqi Idris's Susu" : "Mummy's Pump"}
+              {person === "anaqi"
+                ? "Anaqi Idris's Susu"
+                : person === "food"
+                  ? "Idris's Food"
+                  : "Mummy's Pump"}
             </h1>
             <p className="header-sub">
               {new Date().toLocaleDateString("en-MY", {
@@ -1217,7 +1309,7 @@ export default function MilkTracker({
                 day: "numeric",
                 month: "long",
               })}
-              {person === "anaqi" && (
+              {person !== "mummy" && (
                 <span className="header-age">
                   {" · "}
                   {formatBabyAge(BABY_BIRTH_DATE, now)}
@@ -1253,14 +1345,21 @@ export default function MilkTracker({
           className={`person-tab ${person === "anaqi" ? "active" : ""}`}
           onClick={() => setPerson("anaqi")}
         >
-          👶 Idris
+          🍼 Milk Idris
+        </button>
+        <button
+          type="button"
+          className={`person-tab ${person === "food" ? "active" : ""}`}
+          onClick={() => setPerson("food")}
+        >
+          🍽️ Food Idris
         </button>
         <button
           type="button"
           className={`person-tab ${person === "mummy" ? "active" : ""}`}
           onClick={() => setPerson("mummy")}
         >
-          🤱 Mummy
+          🤱 Mummy Pump
         </button>
       </div>
 
@@ -1294,6 +1393,8 @@ export default function MilkTracker({
             </p>
           )}
 
+          {person === "anaqi" && (
+            <>
           <div className={`growth-collapse ${growthOpen ? "open" : ""}`}>
             <button
               type="button"
@@ -1800,46 +1901,43 @@ export default function MilkTracker({
                   : "💊 Appeton"}
             </button>
 
-            <button
-              type="button"
-              className="eat-btn"
-              onClick={() => setEatOpen(true)}
-            >
-              🍽️ Eat
-            </button>
           </div>
+            </>
+          )}
 
-          {eatOpen && (
+          {person === "food" && (
             <div
-              className="modal-backdrop"
-              role="presentation"
-              onMouseDown={(event) => {
-                if (event.target === event.currentTarget) setEatOpen(false);
-              }}
+              className="food-tab-page"
             >
               <form
-                className="eat-modal"
-                role="dialog"
-                aria-modal="true"
+                className="eat-modal eat-page-card"
                 aria-labelledby="eat-modal-title"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void logFood();
                 }}
               >
+                <div className="stats-row stats-row-food">
+                  <div className="stat-box">
+                    <span className="stat-value">{todayFoodLogs.length}</span>
+                    <p className="stat-label">Meals today</p>
+                  </div>
+                  <div className="stat-box">
+                    <span className="stat-value">{favouriteFoodCount}</span>
+                    <p className="stat-label">Favourites</p>
+                  </div>
+                  <div className="stat-box">
+                    <span className="stat-value">{triedAllergenCount}</span>
+                    <p className="stat-label">Allergens tried</p>
+                  </div>
+                </div>
+
+                <div className="card food-log-card">
                 <div className="eat-modal-header">
                   <div>
                     <p className="eat-modal-kicker">Solid food</p>
                     <h2 id="eat-modal-title">What did Idris eat?</h2>
                   </div>
-                  <button
-                    type="button"
-                    className="modal-close-btn"
-                    onClick={() => setEatOpen(false)}
-                    aria-label="Close food log"
-                  >
-                    ×
-                  </button>
                 </div>
 
                 <label className="eat-field">
@@ -1854,6 +1952,28 @@ export default function MilkTracker({
                     required
                   />
                 </label>
+
+                <fieldset className="reaction-field">
+                  <legend>Food experience</legend>
+                  <div className="food-status-options">
+                    {(
+                      [
+                        ["first_try", "✨ First try"],
+                        ["tried_before", "🔄 Tried before"],
+                        ["favourite", "⭐ Favourite"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={foodStatus === value ? "active" : ""}
+                        onClick={() => setFoodStatus(value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
 
                 <fieldset className="reaction-field">
                   <legend>How much did Idris eat?</legend>
@@ -1899,6 +2019,66 @@ export default function MilkTracker({
                   </div>
                 </fieldset>
 
+                <fieldset className="reaction-field">
+                  <legend>Contains allergens (optional)</legend>
+                  <div className="allergen-options">
+                    {COMMON_ALLERGENS.map((allergen) => {
+                      const selected = selectedAllergens.includes(allergen);
+                      return (
+                        <button
+                          key={allergen}
+                          type="button"
+                          className={selected ? "active" : ""}
+                          aria-pressed={selected}
+                          onClick={() =>
+                            setSelectedAllergens((previous) =>
+                              selected
+                                ? previous.filter((item) => item !== allergen)
+                                : [...previous, allergen],
+                            )
+                          }
+                        >
+                          {allergen}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+
+                {selectedAllergens.length > 0 && (
+                  <fieldset className="reaction-field">
+                    <legend>Allergy reaction</legend>
+                    <div className="allergy-reaction-options">
+                      {(
+                        [
+                          ["none", "✅ None"],
+                          ["rash", "🔴 Rash"],
+                          ["vomiting", "🤮 Vomiting"],
+                          ["diarrhoea", "💩 Diarrhoea"],
+                          ["swelling", "⚠️ Swelling"],
+                          ["other", "❓ Other"],
+                        ] as const
+                      ).map(([value, label]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          className={allergyReaction === value ? "active" : ""}
+                          onClick={() => setAllergyReaction(value)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {allergyReaction !== "none" && (
+                      <p className="allergy-warning">
+                        Record the symptoms and contact Idris's clinician if you
+                        are concerned. Seek urgent help for breathing difficulty
+                        or severe swelling.
+                      </p>
+                    )}
+                  </fieldset>
+                )}
+
                 <button
                   type="submit"
                   className="eat-save-btn"
@@ -1906,11 +2086,52 @@ export default function MilkTracker({
                 >
                   {foodSaving ? "Saving…" : "Save meal"}
                 </button>
+                </div>
 
-                <section className="food-history" aria-labelledby="food-history-title">
+                <section
+                  className="card food-history"
+                  aria-labelledby="food-history-title"
+                >
                   <div className="food-history-header">
                     <h3 id="food-history-title">Food history</h3>
                     <span>{foodLogs.length}</span>
+                  </div>
+
+                  <div className="food-preference-summary">
+                    <div className="food-preference-card liked">
+                      <strong>⭐ Favourites</strong>
+                      {favouriteFoods.length > 0 ? (
+                        <ol>
+                          {favouriteFoods.map((food) => (
+                            <li key={food.name}>
+                              <span>{food.name}</span>
+                              <small>
+                                {food.favourites > 0
+                                  ? `${food.favourites} favourite`
+                                  : `${food.liked} liked`}
+                              </small>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <p>Not enough data yet</p>
+                      )}
+                    </div>
+                    <div className="food-preference-card disliked">
+                      <strong>😕 Most disliked</strong>
+                      {dislikedFoods.length > 0 ? (
+                        <ol>
+                          {dislikedFoods.map((food) => (
+                            <li key={food.name}>
+                              <span>{food.name}</span>
+                              <small>{food.disliked} disliked</small>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <p>None yet</p>
+                      )}
+                    </div>
                   </div>
 
                   <div className="food-history-tabs" role="tablist">
@@ -1952,9 +2173,16 @@ export default function MilkTracker({
                             <span className="food-history-details">
                               <strong>{food.foodName}</strong>
                               <span>
+                                {foodStatusText(food.foodStatus)} ·{" "}
                                 {foodAmountText(food.amountEaten)} ·{" "}
                                 {foodReactionText(food.reaction)}
                               </span>
+                              {food.allergens.length > 0 && (
+                                <span className="food-allergen-detail">
+                                  Allergens: {food.allergens.join(", ")} ·{" "}
+                                  {allergyReactionText(food.allergyReaction)}
+                                </span>
+                              )}
                               <time dateTime={new Date(food.timestamp).toISOString()}>
                                 {formatDate(food.timestamp)} ·{" "}
                                 {formatTime(food.timestamp)}
@@ -1977,6 +2205,8 @@ export default function MilkTracker({
             </div>
           )}
 
+          {person === "anaqi" && (
+            <>
           <div className="card log-card">
             <h2 className="card-title">How much Idris drink?</h2>
 
@@ -2395,6 +2625,8 @@ export default function MilkTracker({
               </>
             )}
           </div>
+            </>
+          )}
         </>
       )}
     </div>

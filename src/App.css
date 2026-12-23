@@ -182,6 +182,12 @@
   grid-template-columns: repeat(3, 1fr);
   margin-bottom: 0.875rem;
 }
+.stats-row-food {
+  grid-template-columns: repeat(3, 1fr);
+}
+.app-food .stats-row-food .stat-value {
+  color: #ea580c;
+}
 
 .stat-box-highlight {
   background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
@@ -597,14 +603,13 @@
 }
 .quick-log-row {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 0.625rem;
   margin-bottom: 0.875rem;
 }
 .quick-log-row .direct-feed-btn,
 .quick-log-row .poop-btn,
-.quick-log-row .appeton-btn,
-.quick-log-row .eat-btn {
+.quick-log-row .appeton-btn {
   min-height: 3.25rem;
   display: flex;
   align-items: center;
@@ -658,14 +663,6 @@
   opacity: 0.55;
   cursor: not-allowed;
   transform: none;
-}
-.quick-log-row .eat-btn {
-  background: #ffedd5;
-  color: #c2410c;
-}
-.quick-log-row .eat-btn:active {
-  background: #fed7aa;
-  transform: scale(0.98);
 }
 .direct-feed-btn:active:not(:disabled) {
   background: #fce7f3;
@@ -869,13 +866,23 @@
 
 /* gap indicator between feedings */
 .feeding-gap {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.05rem 0;
+  padding: 0;
   font-size: 0.7rem;
   color: #94a3b8;
   text-align: center;
-  border-top: 1px dashed #e2e8f0;
-  padding-top: 0.35rem;
-  margin-top: 0.1rem;
   letter-spacing: 0.03em;
+}
+
+.feeding-gap::before,
+.feeding-gap::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: #e2e8f0;
 }
 
 .feeding-row {
@@ -984,6 +991,25 @@
 }
 
 /* ─── History v2: date strip + oz-first rows ─────────────────── */
+.history-card {
+  padding: 1rem;
+}
+
+.feed-list-v2 {
+  gap: 0.45rem;
+}
+
+.feed-list-v2 .feeding-item {
+  gap: 0.35rem;
+}
+
+.feed-list-v2 .remove-btn {
+  width: 1.8rem;
+  height: 1.8rem;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 .date-strip-wrap {
   margin-bottom: 1rem;
   padding-bottom: 0.75rem;
@@ -1047,8 +1073,8 @@
   justify-content: space-between;
   align-items: flex-end;
   gap: 1rem;
-  margin-bottom: 0.875rem;
-  padding: 0.875rem 1rem;
+  margin-bottom: 0.65rem;
+  padding: 0.8rem 0.9rem;
   background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
   border-radius: 0.875rem;
 }
@@ -1130,9 +1156,12 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.75rem 0.875rem;
-  background: #f8fafc;
+  min-height: 4rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #eef2f7;
+  background: #fff;
   border-radius: 0.875rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .feed-oz-block {
   display: flex;
@@ -1142,7 +1171,7 @@
   flex-shrink: 0;
 }
 .feed-oz-num {
-  font-size: 1.75rem;
+  font-size: 1.55rem;
   font-weight: 800;
   color: #1e293b;
   line-height: 1;
@@ -1161,7 +1190,7 @@
   min-width: 0;
 }
 .feed-time {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   color: var(--text-muted);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -1210,25 +1239,15 @@
   color: #6b5344;
 }
 
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  background: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(4px);
+.eat-modal {
+  width: 100%;
+  margin: 0 auto;
+  padding: 0;
+  background: transparent;
 }
 
-.eat-modal {
-  width: min(100%, 28rem);
-  max-height: calc(100dvh - 2rem);
-  overflow-y: auto;
+.food-log-card {
   padding: 1.25rem;
-  border-radius: 1.25rem;
-  background: #fff;
-  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.28);
 }
 
 .eat-modal-header {
@@ -1252,17 +1271,6 @@
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-}
-
-.modal-close-btn {
-  width: 2rem;
-  height: 2rem;
-  border: 0;
-  border-radius: 999px;
-  background: #f1f5f9;
-  color: #64748b;
-  font-size: 1.35rem;
-  cursor: pointer;
 }
 
 .eat-field,
@@ -1299,14 +1307,19 @@
 }
 
 .amount-options,
-.reaction-options {
+.reaction-options,
+.food-status-options,
+.allergy-reaction-options {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 0.45rem;
 }
 
 .amount-options button,
-.reaction-options button {
+.reaction-options button,
+.food-status-options button,
+.allergy-reaction-options button,
+.allergen-options button {
   min-height: 3.2rem;
   padding: 0.55rem 0.35rem;
   border: 1.5px solid #e2e8f0;
@@ -1319,10 +1332,36 @@
 }
 
 .amount-options button.active,
-.reaction-options button.active {
+.reaction-options button.active,
+.food-status-options button.active,
+.allergy-reaction-options button.active,
+.allergen-options button.active {
   border-color: #fb923c;
   background: #fff7ed;
   color: #c2410c;
+}
+
+.allergen-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+}
+
+.allergen-options button {
+  min-height: 2.45rem;
+}
+
+.allergy-warning {
+  margin: 0.1rem 0 0;
+  padding: 0.65rem;
+  border-radius: 0.65rem;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1.4;
+  text-transform: none;
 }
 
 .eat-save-btn {
@@ -1343,9 +1382,9 @@
 }
 
 .food-history {
-  margin-top: 1.25rem;
-  padding-top: 1rem;
-  border-top: 1px solid #e2e8f0;
+  margin-top: 0;
+  padding: 1.25rem;
+  border-top: 0;
 }
 
 .food-history-header {
@@ -1370,6 +1409,63 @@
   font-size: 0.72rem;
   font-weight: 800;
   text-align: center;
+}
+
+.food-preference-summary {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.food-preference-card {
+  min-width: 0;
+  padding: 0.65rem;
+  border-radius: 0.75rem;
+}
+
+.food-preference-card.liked {
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.food-preference-card.disliked {
+  background: #fff7ed;
+  color: #9a3412;
+}
+
+.food-preference-card > strong {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: 0.7rem;
+}
+
+.food-preference-card ol {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding-left: 1rem;
+}
+
+.food-preference-card li {
+  min-width: 0;
+  font-size: 0.68rem;
+}
+
+.food-preference-card li > span,
+.food-preference-card li > small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.food-preference-card li > small,
+.food-preference-card p {
+  margin: 0;
+  opacity: 0.75;
+  font-size: 0.62rem;
 }
 
 .food-history-tabs {
@@ -1469,6 +1565,11 @@
   font-size: 0.7rem;
 }
 
+.food-history-details .food-allergen-detail {
+  color: #b45309;
+  font-weight: 600;
+}
+
 .poop-log-btn {
   background: linear-gradient(135deg, #8b6914 0%, #a67c00 100%);
   box-shadow: 0 4px 14px rgba(139, 105, 20, 0.35);
@@ -1507,8 +1608,15 @@
   background: #6366f1;
   color: #fff;
 }
+.app-food .person-tab.active {
+  background: #f97316;
+}
 .app-mummy .person-tab.active {
   background: #ec4899;
+}
+
+.food-tab-page {
+  width: 100%;
 }
 
 /* ─── Mummy / Pump theme ─────────────────────────────────────── */
