@@ -15,7 +15,7 @@ type ActivityNotification =
       type: 'food'
       familyId: string
       foodName: string
-      spoonCount: number
+      amountEaten: 'finish' | 'half' | 'not_finish'
       reaction: 'like' | 'dislike' | 'neutral'
     }
 

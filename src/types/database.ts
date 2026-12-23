@@ -166,13 +166,15 @@ export function rowToDirectFeedLog(row: DirectFeedLogRow): DirectFeedLog {
 }
 
 export type FoodReaction = 'like' | 'dislike' | 'neutral'
+export type FoodAmount = 'finish' | 'half' | 'not_finish'
 
 export interface FoodLogRow {
   id: string
   family_id: string
   logged_at: string
   food_name: string
-  spoon_count: number
+  spoon_count: number | null
+  amount_eaten: FoodAmount
   reaction: FoodReaction
   logged_by: string | null
   created_at: string
@@ -182,7 +184,7 @@ export interface FoodLog {
   id: string
   timestamp: number
   foodName: string
-  spoonCount: number
+  amountEaten: FoodAmount
   reaction: FoodReaction
 }
 
@@ -191,7 +193,7 @@ export function rowToFoodLog(row: FoodLogRow): FoodLog {
     id: row.id,
     timestamp: new Date(row.logged_at).getTime(),
     foodName: row.food_name,
-    spoonCount: Number(row.spoon_count),
+    amountEaten: row.amount_eaten,
     reaction: row.reaction,
   }
 }

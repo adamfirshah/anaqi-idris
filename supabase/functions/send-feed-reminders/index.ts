@@ -224,7 +224,7 @@ interface ActivityPayload {
   oz?: number
   milkType?: string
   foodName?: string
-  spoonCount?: number
+  amountEaten?: 'finish' | 'half' | 'not_finish'
   reaction?: 'like' | 'dislike' | 'neutral'
 }
 
@@ -278,10 +278,12 @@ function activityMessage(activity: ActivityPayload) {
       }
     case 'food': {
       const foodName = activity.foodName?.trim() || 'Food'
-      const spoons =
-        typeof activity.spoonCount === 'number' && activity.spoonCount > 0
-          ? ` · ${activity.spoonCount} spoon${activity.spoonCount === 1 ? '' : 's'}`
-          : ''
+      const amount =
+        activity.amountEaten === 'finish'
+          ? ' · Finished'
+          : activity.amountEaten === 'not_finish'
+            ? ' · Not finished'
+            : ' · Ate half'
       const reaction =
         activity.reaction === 'like'
           ? ' · Idris liked it 😊'
@@ -290,7 +292,7 @@ function activityMessage(activity: ActivityPayload) {
             : ' · No reaction 😐'
       return {
         title: '🍽️ Meal logged',
-        body: `${foodName}${spoons}${reaction}`,
+        body: `${foodName}${amount}${reaction}`,
         tag: 'anaqi-activity-food',
       }
     }
